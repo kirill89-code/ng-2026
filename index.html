@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow, noarchive, noimageindex" />
+  <meta name="referrer" content="no-referrer" />
+  <title>С Новым годом!</title>
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="С Новым годом!" />
+  <meta property="og:description" content="Для вас есть новогодняя открытка" />
+  <meta property="og:url" content="https://kirill89-code.github.io/ng-2026/" />
+  <meta property="og:image" content="https://kirill89-code.github.io/ng-2026/preview.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 20px;
+      background: radial-gradient(circle at 50% 35%, #2B4A3A, #12241C 65%); color: #F3E8D6; font: 17px/1.5 system-ui, sans-serif; }
+    form { width: 100%; max-width: 380px; text-align: center; }
+    .tree { font-size: 72px; line-height: 1.1; }
+    h1 { font: 700 38px/1.15 Georgia, serif; margin: 8px 0; color: #FAF3E6; }
+    p { margin: 0 0 20px; }
+    label { display: block; text-align: left; font-size: 15px; margin-bottom: 6px; color: #F3D88C; }
+    input[type=password], input[type=text] { width: 100%; font-size: 18px; padding: 13px 14px; border-radius: 12px; border: 1.5px solid #C59B38; background: #FAF3E6; color: #2E231D; }
+    .show { display: flex; gap: 8px; align-items: center; margin: 10px 0 16px; color: #F3E8D6; }
+    button { width: 100%; font-size: 18px; font-weight: 600; padding: 14px; border-radius: 999px; border: 1.5px solid #D9B45B; background: #8B2626; color: #FAF3E6; cursor: pointer; }
+    button:disabled { opacity: 0.6; cursor: wait; }
+    :focus-visible { outline: 3px solid #F3D88C; outline-offset: 2px; }
+    #message { min-height: 26px; margin-top: 14px; color: #F3D88C; }
+  </style>
+</head>
+<body>
+  <form id="login">
+    <div class="tree" aria-hidden="true">🎄</div>
+    <h1>С Новым годом!</h1>
+    <p>Здесь семейная открытка. Введите пароль из сообщения.</p>
+    <label for="password">Пароль</label>
+    <input id="password" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required autofocus />
+    <label class="show"><input id="show" type="checkbox" /> Показать пароль</label>
+    <button id="open">Открыть открытку</button>
+    <p id="message" role="status"></p>
+  </form>
+  <script>
+  (() => {
+    const SALT = '727b6e9426daf0bdf8559129c4b8e74e';
+    const ITERATIONS = 600000;
+    const el = (id) => document.getElementById(id);
+    const normalize = (t) => t.toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]/gu, '');
+
+    async function load(path) {
+      const response = await fetch(path);
+      if (!response.ok) throw new Error('network');
+      return new Uint8Array(await response.arrayBuffer());
+    }
+    const decrypt = (key, data) =>
+      crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.subarray(0, 12) }, key, data.subarray(12));
+
+    el('show').onchange = (e) => { el('password').type = e.target.checked ? 'text' : 'password'; };
+
+    el('login').onsubmit = async (e) => {
+      e.preventDefault();
+      el('open').disabled = true;
+      el('message').textContent = 'Открываем…';
+      let app, key;
+      try {
+        const data = await load('data/app.bin');
+        const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(normalize(el('password').value)), 'PBKDF2', false, ['deriveKey']);
+        const salt = Uint8Array.from(SALT.match(/../g), (h) => parseInt(h, 16));
+        key = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: ITERATIONS }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+        app = new TextDecoder().decode(await decrypt(key, data));
+      } catch (error) {
+        el('message').textContent = error.name === 'OperationError'
+          ? 'Пароль не подошёл. Проверьте и попробуйте ещё раз.'
+          : 'Не получилось загрузить открытку. Проверьте интернет и попробуйте ещё раз.';
+        el('open').disabled = false;
+        return;
+      }
+      const pending = {};
+      window.photoUrl = (path) => (pending[path] ??= load(path)
+        .then((data) => decrypt(key, data))
+        .then((bytes) => (window.photoUrl.ready[path] = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }))))
+        .catch((error) => { delete pending[path]; throw error; }));
+      window.photoUrl.ready = {};
+      document.open();
+      document.write(app);
+      document.close();
+    };
+  })();
+  </script>
+</body>
+</html>
