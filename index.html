@@ -49,7 +49,7 @@
     const normalize = (t) => t.toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]/gu, '');
 
     async function load(path) {
-      const response = await fetch(path);
+      const response = await fetch(path, { cache: 'no-cache' });
       if (!response.ok) throw new Error('network');
       return new Uint8Array(await response.arrayBuffer());
     }
